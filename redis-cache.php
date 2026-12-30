@@ -7,6 +7,7 @@
  * Text Domain: redis-cache
  * Domain Path: /languages
  * Network: true
+ * Requires at least: 6.6
  * Requires PHP: 7.2
  * Author: Till Krüss
  * Author URI: https://objectcache.pro

@@ -1,0 +1,71 @@
+{
+  "name": "redis-cache",
+  "version": "3.1.2",
+  "description": "A persistent object cache backend powered by Redis®¹. Supports Predis, PhpRedis (PECL), Relay, replication, sentinels, clustering and WP-CLI.",
+  "homepage": "https://github.com/rhubarbgroup/redis-cache#readme",
+  "keywords": [
+    "redis",
+    "object cache",
+    "caching",
+    "performance",
+    "relay",
+    "wordpress"
+  ],
+  "bugs": {
+    "url": "https://github.com/rhubarbgroup/redis-cache/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rhubarbgroup/redis-cache.git"
+  },
+  "authors": [
+    {
+      "name": "Till Krüss",
+      "homepage": "https://till.im/"
+    }
+  ],
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "main": "frontend/settings/main.tsx",
+  "directories": {
+    "test": "frontend/__tests__"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "npm run tsc && wp-scripts build",
+    "check-engines": "wp-scripts check-engines",
+    "check-licenses": "wp-scripts check-licenses",
+    "dev": "wp-scripts start",
+    "tsc": "tsc",
+    "format": "biome check --write --linter-enabled=false .",
+    "format:check": "biome check --linter-enabled=false .",
+    "packages-update": "wp-scripts packages-update",
+    "plugin-zip": "wp-scripts plugin-zip",
+    "test:e2e": "wp-scripts test-e2e",
+    "test:unit": "wp-scripts test-unit-js"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.14",
+    "@fullhuman/postcss-purgecss": "^9.1.0",
+    "@types/node": "^26.6.2",
+    "@types/react": "^19.3.0",
+    "@wordpress/autop": "^5.4.1",
+    "@wordpress/components": "^45.2.1",
+    "@wordpress/dom-ready": "^5.4.1",
+    "@wordpress/element": "^10.4.1",
+    "@wordpress/escape-html": "^4.4.1",
+    "@wordpress/html-entities": "^5.4.1",
+    "@wordpress/i18n": "^7.4.1",
+    "@wordpress/icons": "^21.2.1",
+    "@wordpress/scripts": "^38.0.1",
+    "@wordpress/theme": "^5.2.1",
+    "@wordpress/ui": "^0.29.1",
+    "apexcharts": "4.7.0",
+    "postcss-nesting": "^14.0.1",
+    "purgecss-with-wordpress": "^9.1.0",
+    "react-apexcharts": "1.7.0",
+    "webpack-manifest-plugin": "^6.0.1"
+  }
+}

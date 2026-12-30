@@ -99,6 +99,7 @@ class Plugin {
         add_action( 'network_admin_notices', [ $this, 'show_admin_notices' ] );
 
         add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin_styles' ] );
+        add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_redis_cache_data' ] );
         add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin_scripts' ] );
         add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_redis_metrics' ] );
 
@@ -183,25 +184,13 @@ class Plugin {
             wp_clear_scheduled_hook( 'redis_gather_metrics' );
         }
 
-        UI::register_tab(
-            'overview',
-            __( 'Overview', 'redis-cache' ),
-            [ 'default' => true ]
-        );
+        echo '<div class="wrap"><h1>' . esc_html__( 'Redis Object Cache', 'redis-cache' ) . '</h1>';
 
-        UI::register_tab(
-            'metrics',
-            __( 'Metrics', 'redis-cache' ),
-            [ 'disabled' => ! Metrics::is_enabled() ]
-        );
+        if ( is_network_admin() ) {
+            settings_errors();
+        }
 
-        UI::register_tab(
-            'diagnostics',
-            __( 'Diagnostics', 'redis-cache' )
-        );
-
-        // Show the admin page.
-        require_once WP_REDIS_PLUGIN_PATH . '/includes/ui/settings.php';
+        echo '<hr class="wp-header-end" /><div id="redis-cache"></div></div>';
     }
 
     /**
@@ -235,7 +224,7 @@ class Plugin {
      * @return void
      */
     public function show_dashboard_widget() {
-        require_once WP_REDIS_PLUGIN_PATH . '/includes/ui/widget.php';
+        echo '<div id="widget-redis-stats"></div>';
     }
 
     /**
@@ -319,27 +308,44 @@ class Plugin {
      * @return void
      */
     public function enqueue_admin_styles() {
+        if ( ! $this->current_user_can_manage_redis() ) {
+            return;
+        }
+
         $screen = get_current_screen();
 
         if ( ! isset( $screen->id ) ) {
             return;
         }
 
-        $screens = [
-            $this->screen,
-            'dashboard',
-            'dashboard-network',
-        ];
+        $screens = [ $this->screen ];
+
+        if ( Metrics::is_enabled() ) {
+            $screens[] = 'dashboard';
+            $screens[] = 'dashboard-network';
+        }
 
         if ( ! in_array( $screen->id, $screens, true ) ) {
             return;
         }
 
+        $asset_path = WP_REDIS_PLUGIN_PATH . '/public/dist/settings.asset.php';
+
+        if ( ! file_exists( $asset_path ) ) {
+            return;
+        }
+
+        $assets = include $asset_path;
+
+        if ( ! is_array( $assets ) ) {
+            return;
+        }
+
         wp_enqueue_style(
             'redis-cache',
-            trailingslashit( WP_REDIS_PLUGIN_DIR ) . 'assets/css/admin.css',
-            [],
-            WP_REDIS_VERSION
+            plugins_url( 'public/dist/' . ( is_rtl() ? 'settings-rtl.css' : 'settings.css' ), WP_REDIS_FILE ),
+            [ 'wp-components' ],
+            $assets['version'] ?? WP_REDIS_VERSION
         );
     }
 
@@ -349,59 +355,355 @@ class Plugin {
      * @return void
      */
     public function enqueue_admin_scripts() {
+        if ( ! $this->current_user_can_manage_redis() ) {
+            return;
+        }
+
         $screen = get_current_screen();
 
         if ( ! isset( $screen->id ) ) {
             return;
         }
 
-        $screens = [
-            $this->screen,
-            'dashboard',
-            'dashboard-network',
+        $wc_screens = [
             'edit-shop_order',
             'edit-product',
             'woocommerce_page_wc-admin',
         ];
+        $dashboard_screens = [
+            'dashboard',
+            'dashboard-network',
+        ];
+        $notice_screens = array_merge( $dashboard_screens, $wc_screens );
 
-        if ( ! in_array( $screen->id, $screens, true ) ) {
+        if ( $screen->id !== $this->screen && ! in_array( $screen->id, $notice_screens, true ) ) {
             return;
         }
 
-        $clipboard = file_exists( ABSPATH . WPINC . '/js/clipboard.min.js' );
+        if ( in_array( $screen->id, $notice_screens, true ) ) {
+            $notices_asset_path = WP_REDIS_PLUGIN_PATH . '/public/dist/notices.asset.php';
 
-        wp_enqueue_script(
-            'redis-cache',
-            plugins_url( 'assets/js/admin.js', WP_REDIS_FILE ),
-            array_merge( [ 'jquery', 'underscore' ], $clipboard ? [ 'clipboard' ] : [] ),
-            WP_REDIS_VERSION,
-            true
-        );
+            if ( file_exists( $notices_asset_path ) ) {
+                $notices_asset = include $notices_asset_path;
 
-        wp_localize_script(
-            'redis-cache',
-            'rediscache',
-            [
-                'jQuery' => 'jQuery',
-                'is_wp7' => version_compare( get_bloginfo( 'version' ), '7.0-dev', '>=' ),
-                'chart_color' => (
-                    defined( 'WP_REDIS_CHART_COLOR' )
-                    && preg_match( '/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i', (string) WP_REDIS_CHART_COLOR )
-                ) ? WP_REDIS_CHART_COLOR : null,
-                'disable_pro' => $screen->id !== $this->screen
-                    || ( defined( 'WP_REDIS_DISABLE_BANNERS' ) && WP_REDIS_DISABLE_BANNERS )
-                    || self::acceleratewp_install(),
-                'l10n' => [
-                    'time' => __( 'Time', 'redis-cache' ),
-                    'bytes' => __( 'Bytes', 'redis-cache' ),
-                    'ratio' => __( 'Ratio', 'redis-cache' ),
-                    'calls' => __( 'Calls', 'redis-cache' ),
-                    'no_data' => __( 'Not enough data collected, yet.', 'redis-cache' ),
-                    'no_cache' => __( 'Enable object cache to collect data.', 'redis-cache' ),
-                    'pro' => 'Object Cache Pro',
-                ],
-            ]
-        );
+                if ( is_array( $notices_asset ) ) {
+                    wp_enqueue_script(
+                        'redis-cache-notices',
+                        plugins_url( 'public/dist/notices.js', WP_REDIS_FILE ),
+                        isset( $notices_asset['dependencies'] ) && is_array( $notices_asset['dependencies'] ) ? $notices_asset['dependencies'] : [],
+                        $notices_asset['version'] ?? WP_REDIS_VERSION,
+                        true
+                    );
+                }
+            }
+        }
+
+        if ( in_array( $screen->id, $wc_screens, true ) ) {
+            return;
+        }
+
+        if ( in_array( $screen->id, $dashboard_screens, true ) && ! Metrics::is_enabled() ) {
+            return;
+        }
+
+        $manifest_path = WP_REDIS_PLUGIN_PATH . '/public/dist/manifest.json';
+
+        if ( ! file_exists( $manifest_path ) ) {
+            return;
+        }
+
+        $manifest = wp_json_file_decode( $manifest_path, [ 'associative' => true ] );
+
+        if ( ! is_array( $manifest ) ) {
+            return;
+        }
+
+        $chart_dependencies = [];
+
+        if (
+            Metrics::is_enabled()
+            && ( ! defined( 'WP_REDIS_LOAD_APEXCHARTS' ) || WP_REDIS_LOAD_APEXCHARTS )
+            && isset( $manifest['assets']['charts.js'] )
+        ) {
+            $chart_asset_path = WP_REDIS_PLUGIN_PATH . '/public/dist/charts.asset.php';
+
+            if ( file_exists( $chart_asset_path ) ) {
+                $chart_asset = include $chart_asset_path;
+
+                if ( is_array( $chart_asset ) ) {
+                    wp_enqueue_script(
+                        'redis-cache-charts',
+                        plugins_url( 'public/' . $manifest['assets']['charts.js'], WP_REDIS_FILE ),
+                        isset( $chart_asset['dependencies'] ) && is_array( $chart_asset['dependencies'] ) ? $chart_asset['dependencies'] : [],
+                        $chart_asset['version'] ?? WP_REDIS_VERSION,
+                        true
+                    );
+                    $chart_dependencies[] = 'redis-cache-charts';
+                }
+            }
+        }
+
+        if (
+            empty( $manifest['entrypoints']['settings']['scripts'] )
+            || ! is_array( $manifest['entrypoints']['settings']['scripts'] )
+        ) {
+            return;
+        }
+
+        $clipboard = $screen->id === $this->screen && file_exists( ABSPATH . WPINC . '/js/clipboard.min.js' );
+        $enqueued_chunks = [];
+
+        foreach ( $manifest['entrypoints']['settings']['scripts'] as $item ) {
+            if ( ! is_string( $item ) || substr( $item, -3 ) !== '.js' ) {
+                continue;
+            }
+
+            $handle = substr( $item, 0, -3 );
+            $asset_path = WP_REDIS_PLUGIN_PATH . '/public/dist/' . $handle . '.asset.php';
+
+            if ( ! file_exists( $asset_path ) ) {
+                continue;
+            }
+
+            $asset_file = include $asset_path;
+
+            if ( ! is_array( $asset_file ) ) {
+                continue;
+            }
+
+            $dependencies = isset( $asset_file['dependencies'] ) && is_array( $asset_file['dependencies'] )
+                ? $asset_file['dependencies']
+                : [];
+
+            if ( $handle === 'vendors' && in_array( 'redis-cache-runtime', $enqueued_chunks, true ) ) {
+                $dependencies = array_merge( [ 'redis-cache-runtime' ], $dependencies );
+            } elseif ( $handle === 'settings' ) {
+                $dependencies = array_merge(
+                    $enqueued_chunks,
+                    [ 'redis-cache-data' ],
+                    $clipboard ? [ 'clipboard' ] : [],
+                    $chart_dependencies,
+                    $dependencies
+                );
+            }
+
+            $script_handle = 'redis-cache-' . $handle;
+
+            wp_enqueue_script(
+                $script_handle,
+                plugins_url( 'public/dist/' . $item, WP_REDIS_FILE ),
+                array_values( array_unique( $dependencies ) ),
+                $asset_file['version'] ?? WP_REDIS_VERSION,
+                true
+            );
+
+            $enqueued_chunks[] = $script_handle;
+        }
+
+        if ( in_array( 'redis-cache-settings', $enqueued_chunks, true ) ) {
+            wp_set_script_translations( 'redis-cache-settings', 'redis-cache' );
+        }
+    }
+
+    /**
+     * Enqueues inline admin data scoped to the current screen.
+     *
+     * @return void
+     */
+    public function enqueue_redis_cache_data() {
+        if ( ! $this->current_user_can_manage_redis() ) {
+            return;
+        }
+
+        $screen = get_current_screen();
+
+        if ( ! isset( $screen->id ) ) {
+            return;
+        }
+
+        $dashboard_screens = [
+            'dashboard',
+            'dashboard-network',
+        ];
+
+        if ( $screen->id !== $this->screen && ! in_array( $screen->id, $dashboard_screens, true ) ) {
+            return;
+        }
+
+        if ( in_array( $screen->id, $dashboard_screens, true ) && ! Metrics::is_enabled() ) {
+            return;
+        }
+
+        // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion -- Inline-only handle; no script URL to version.
+        wp_register_script( 'redis-cache-data', false, [], null, true );
+        wp_enqueue_script( 'redis-cache-data' );
+
+        if ( in_array( $screen->id, $dashboard_screens, true ) ) {
+            $payload = $this->get_dashboard_widget_data();
+        } else {
+            $actions = [];
+
+            foreach ( $this->actions as $action ) {
+                $actions[ $action ] = html_entity_decode( $this->action_link( $action ), ENT_QUOTES, 'UTF-8' );
+            }
+
+            $payload = array_merge(
+                $this->get_data(),
+                [
+                    'metrics' => [
+                        'minTime' => Metrics::max_time(),
+                    ],
+                    'disableProBanner' => ( defined( 'WP_REDIS_DISABLE_BANNERS' ) && WP_REDIS_DISABLE_BANNERS )
+                        || self::acceleratewp_install(),
+                    'actions' => $actions,
+                    'diagnosticsReport' => $this->get_diagnostics_report(),
+                ]
+            );
+        }
+
+        $encoded = wp_json_encode( $payload, JSON_HEX_TAG );
+
+        if ( is_string( $encoded ) ) {
+            wp_add_inline_script( 'redis-cache-data', 'window.rediscache = ' . $encoded . ';', 'before' );
+        }
+    }
+
+    /**
+     * Returns full settings screen data for the React UI.
+     *
+     * @return array
+     */
+    public function get_data() {
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+
+        $php_version = phpversion();
+        $phpredis_version = phpversion( 'redis' );
+        $connection_check = $this->check_redis_connection();
+
+        $ob_level = ob_get_level();
+        $filesystem_check = $this->test_filesystem_writing();
+
+        while ( ob_get_level() > $ob_level ) {
+            ob_end_clean();
+        }
+
+        return [
+            'phpVersion' => $php_version,
+            'phpredisVersion' => $phpredis_version === false ? null : $phpredis_version,
+            'isPhp7' => version_compare( $php_version, '7.2', '>=' ),
+            'isWp7' => version_compare( get_bloginfo( 'version' ), '7.0-dev', '>=' ),
+            'isPhpredis311' => $phpredis_version !== false && version_compare( $phpredis_version, '3.1.1', '>=' ),
+            'isPhpredisInstalled' => $phpredis_version !== false,
+            'isRelayInstalled' => (bool) phpversion( 'relay' ),
+            'isDropinOutdated' => $this->object_cache_dropin_outdated(),
+            'isMetricsEnabled' => Metrics::is_enabled(),
+            'chartColor' => $this->get_chart_color(),
+            'l10n' => $this->get_chart_l10n(),
+            'isRedisDisabled' => defined( 'WP_REDIS_DISABLED' ) && WP_REDIS_DISABLED,
+            'isCacheDropinValid' => $this->validate_object_cache_dropin(),
+            'links' => [
+                'objectCachePro' => $this->link_to_ocp( 'settings', false ),
+                'settings' => network_admin_url( $this->page ),
+            ],
+            'connection' => [
+                'status' => $this->get_redis_status(),
+                'getStatus' => $this->get_status(),
+                'clientName' => $this->get_redis_client_name(),
+                'prefix' => $this->get_redis_prefix(),
+                'maxTtl' => $this->get_redis_maxttl(),
+                'version' => $this->get_redis_version(),
+                'connection' => $connection_check === true,
+                'connectionError' => is_string( $connection_check ) ? $connection_check : null,
+                'filesystemAllowed' => $this->is_file_mod_allowed(),
+                'filesystemWritable' => ! is_wp_error( $filesystem_check ),
+                'filesystemError' => is_wp_error( $filesystem_check ) ? $filesystem_check->get_error_message() : null,
+                'diagnostics' => Browser_Diagnostics::from_array( $this->get_diagnostics() ),
+            ],
+        ];
+    }
+
+    /**
+     * Returns minimal data needed by the dashboard metrics widget.
+     *
+     * @return array
+     */
+    protected function get_dashboard_widget_data() {
+        return [
+            'isWp7' => version_compare( get_bloginfo( 'version' ), '7.0-dev', '>=' ),
+            'chartColor' => $this->get_chart_color(),
+            'disableProBanner' => true,
+            'isMetricsEnabled' => true,
+            'l10n' => $this->get_chart_l10n(),
+            'links' => [
+                'settings' => network_admin_url( $this->page ),
+            ],
+            'metrics' => [
+                'minTime' => MINUTE_IN_SECONDS * 30,
+            ],
+            'connection' => [
+                'status' => $this->get_redis_status(),
+            ],
+        ];
+    }
+
+    /**
+     * Renders the diagnostics template as decoded plain text.
+     *
+     * @return string
+     */
+    protected function get_diagnostics_report() {
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+
+        $roc = $this;
+        $level = ob_get_level();
+
+        ob_start();
+
+        try {
+            require __DIR__ . '/diagnostics.php';
+
+            $output = '';
+
+            while ( ob_get_level() > $level ) {
+                $chunk = ob_get_clean();
+                $output = ( is_string( $chunk ) ? $chunk : '' ) . $output;
+            }
+
+            return html_entity_decode( $output, ENT_QUOTES, 'UTF-8' );
+        } finally {
+            while ( ob_get_level() > $level ) {
+                ob_end_clean();
+            }
+        }
+    }
+
+    /**
+     * Returns the configured chart color hex string, or null when unset or invalid.
+     *
+     * @return string|null
+     */
+    protected function get_chart_color() {
+        return (
+            defined( 'WP_REDIS_CHART_COLOR' )
+            && preg_match( '/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i', (string) WP_REDIS_CHART_COLOR )
+        ) ? WP_REDIS_CHART_COLOR : null;
+    }
+
+    /**
+     * Returns localized chart labels shared between the settings page and widget.
+     *
+     * @return array
+     */
+    protected function get_chart_l10n() {
+        return [
+            'time' => __( 'Time', 'redis-cache' ),
+            'bytes' => __( 'Bytes', 'redis-cache' ),
+            'ratio' => __( 'Ratio', 'redis-cache' ),
+            'calls' => __( 'Calls', 'redis-cache' ),
+            'no_data' => __( 'Not enough data collected, yet.', 'redis-cache' ),
+            'no_cache' => __( 'Enable object cache to collect data.', 'redis-cache' ),
+            'pro' => 'Object Cache Pro',
+        ];
     }
 
     /**
@@ -410,7 +712,7 @@ class Plugin {
      * @return void
      */
     public function enqueue_redis_metrics() {
-        if ( ! Metrics::is_enabled() ) {
+        if ( ! $this->current_user_can_manage_redis() || ! Metrics::is_enabled() ) {
             return;
         }
 
@@ -424,16 +726,6 @@ class Plugin {
             return;
         }
 
-        if ( ! defined( 'WP_REDIS_LOAD_APEXCHARTS' ) || WP_REDIS_LOAD_APEXCHARTS ) {
-            wp_enqueue_script(
-                'redis-cache-charts',
-                plugins_url( 'assets/js/apexcharts.min.js', WP_REDIS_FILE ),
-                [],
-                WP_REDIS_VERSION,
-                true
-            );
-        }
-
         if ( ! $this->get_redis_status() ) {
             return;
         }
@@ -444,7 +736,7 @@ class Plugin {
 
         $metrics = Metrics::get( $min_time );
 
-        wp_localize_script( 'redis-cache', 'rediscache_metrics', $metrics );
+        wp_localize_script( 'redis-cache-data', 'rediscache_metrics', $metrics );
     }
 
     /**

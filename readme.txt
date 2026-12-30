@@ -2,7 +2,7 @@
 Contributors: tillkruess
 Donate link: https://github.com/sponsors/tillkruss
 Tags: redis, object cache, caching, performance, relay
-Requires at least: 4.6
+Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 7.2
 Stable tag: 3.1.2
