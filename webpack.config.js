@@ -77,6 +77,7 @@ export default {
     },
     entry: {
         settings: resolve( __dir, 'frontend/settings/main.tsx' ),
+        'dashboard-widget': resolve( __dir, 'frontend/dashboard-widget/main.tsx' ),
         notices: {
             import: resolve( __dir, 'frontend/notices/main.ts' ),
             runtime: false,
@@ -117,8 +118,9 @@ export default {
                 ...defaultConfig.optimization.splitChunks.cacheGroups,
                 style: {
                     ...defaultConfig.optimization.splitChunks.cacheGroups.style,
-                    chunks: ( chunk ) => chunk.name !== 'admin-bar',
-                    // `./settings` → `settings.css` (PHP enqueues it). The `./` avoids clashing with the JS entry name.
+                    chunks: ( chunk ) =>
+                        chunk.name !== 'admin-bar' && chunk.name !== 'settings' && chunk.name !== 'dashboard-widget',
+                    // Keep split style chunks from clashing with JS entry names.
                     name: ( _, chunks ) => `./${ chunks[ 0 ].name }`,
                 },
                 defaultVendors: {

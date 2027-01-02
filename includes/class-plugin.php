@@ -321,18 +321,16 @@ class Plugin {
             return;
         }
 
-        $screens = [ $this->screen ];
+        $is_settings_screen = $screen->id === $this->screen;
+        $is_dashboard_screen = Metrics::is_enabled() && in_array( $screen->id, [ 'dashboard', 'dashboard-network' ], true );
 
-        // Dashboard screens only need plugin styles when the metrics widget is active.
-        if ( Metrics::is_enabled() ) {
-            $screens = array_merge( $screens, [ 'dashboard', 'dashboard-network' ] );
-        }
-
-        if ( ! in_array( $screen->id, $screens, true ) ) {
+        if ( ! $is_settings_screen && ! $is_dashboard_screen ) {
             return;
         }
 
-        $asset_path = WP_REDIS_PLUGIN_PATH . '/public/dist/settings.asset.php';
+        $entry = $is_settings_screen ? 'settings' : 'dashboard-widget';
+        $handle = $is_settings_screen ? 'redis-cache' : 'redis-cache-dashboard-widget';
+        $asset_path = WP_REDIS_PLUGIN_PATH . '/public/dist/' . $entry . '.asset.php';
 
         if ( ! file_exists( $asset_path ) ) {
             return;
@@ -345,8 +343,8 @@ class Plugin {
         }
 
         wp_enqueue_style(
-            'redis-cache',
-            plugins_url( 'public/dist/' . ( is_rtl() ? 'settings-rtl.css' : 'settings.css' ), WP_REDIS_FILE ),
+            $handle,
+            plugins_url( 'public/dist/' . $entry . ( is_rtl() ? '-rtl.css' : '.css' ), WP_REDIS_FILE ),
             [ 'wp-components' ],
             $assets['version'] ?? WP_REDIS_VERSION
         );
@@ -448,17 +446,19 @@ class Plugin {
             }
         }
 
+        $entry = $screen->id === $this->screen ? 'settings' : 'dashboard-widget';
+
         if (
-            empty( $manifest['entrypoints']['settings']['scripts'] )
-            || ! is_array( $manifest['entrypoints']['settings']['scripts'] )
+            empty( $manifest['entrypoints'][ $entry ]['scripts'] )
+            || ! is_array( $manifest['entrypoints'][ $entry ]['scripts'] )
         ) {
             return;
         }
 
-        $clipboard = $screen->id === $this->screen && file_exists( ABSPATH . WPINC . '/js/clipboard.min.js' );
+        $clipboard = $entry === 'settings' && file_exists( ABSPATH . WPINC . '/js/clipboard.min.js' );
         $enqueued_chunks = [];
 
-        foreach ( $manifest['entrypoints']['settings']['scripts'] as $item ) {
+        foreach ( $manifest['entrypoints'][ $entry ]['scripts'] as $item ) {
             if ( ! is_string( $item ) || substr( $item, -3 ) !== '.js' ) {
                 continue;
             }
@@ -482,7 +482,7 @@ class Plugin {
 
             if ( $handle === 'vendors' && in_array( 'redis-cache-runtime', $enqueued_chunks, true ) ) {
                 $dependencies = array_merge( [ 'redis-cache-runtime' ], $dependencies );
-            } elseif ( $handle === 'settings' ) {
+            } elseif ( $handle === $entry ) {
                 $dependencies = array_merge(
                     $enqueued_chunks,
                     [ 'redis-cache-data' ],
@@ -505,8 +505,10 @@ class Plugin {
             $enqueued_chunks[] = $script_handle;
         }
 
-        if ( in_array( 'redis-cache-settings', $enqueued_chunks, true ) ) {
-            wp_set_script_translations( 'redis-cache-settings', 'redis-cache' );
+        $entry_handle = 'redis-cache-' . $entry;
+
+        if ( in_array( $entry_handle, $enqueued_chunks, true ) ) {
+            wp_set_script_translations( $entry_handle, 'redis-cache' );
         }
     }
 
@@ -605,6 +607,12 @@ class Plugin {
             'chartColor' => $this->get_chart_color(),
             'l10n' => $this->get_chart_l10n(),
             'isRedisDisabled' => defined( 'WP_REDIS_DISABLED' ) && WP_REDIS_DISABLED,
+            'pluginVersion' => WP_REDIS_VERSION,
+            'isMultisite' => is_multisite(),
+            'isDropinPresent' => $this->object_cache_dropin_exists(),
+            'cacheErrorsCount' => $this->get_cache_errors_count(),
+            'locale' => get_user_locale(),
+            'timezone' => wp_timezone_string(),
             'isCacheDropinValid' => $this->validate_object_cache_dropin(),
             'links' => [
                 'objectCachePro' => $this->link_to_ocp( 'settings', false ),
@@ -635,6 +643,9 @@ class Plugin {
     protected function get_dashboard_widget_data() {
         return [
             'isWp7' => version_compare( get_bloginfo( 'version' ), '7.0-dev', '>=' ),
+            'isMultisite' => is_multisite(),
+            'locale' => get_user_locale(),
+            'timezone' => wp_timezone_string(),
             'chartColor' => $this->get_chart_color(),
             'disableProBanner' => true,
             'isMetricsEnabled' => true,
@@ -682,6 +693,21 @@ class Plugin {
                 ob_end_clean();
             }
         }
+    }
+
+    /**
+     * Returns the number of errors recorded by the active object cache drop-in.
+     *
+     * @return int
+     */
+    protected function get_cache_errors_count() {
+        global $wp_object_cache;
+
+        if ( ! isset( $wp_object_cache->errors ) || ! is_array( $wp_object_cache->errors ) ) {
+            return 0;
+        }
+
+        return count( $wp_object_cache->errors );
     }
 
     /**

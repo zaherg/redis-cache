@@ -23,10 +23,15 @@ export interface RedisMetric {
     bytes: number;
     ratio: number;
     calls: number;
+    hits?: number;
+    misses?: number;
 }
 
 export interface RedisCacheWidget {
     isWp7: boolean;
+    isMultisite: boolean;
+    locale: string;
+    timezone: string;
     chartColor: string | null;
     disableProBanner: boolean;
     isMetricsEnabled: boolean;
@@ -58,8 +63,11 @@ export interface RedisCache extends RedisCacheWidget {
     isPhpredisInstalled: boolean;
     isRelayInstalled: boolean;
     isRedisDisabled: boolean;
+    isDropinPresent: boolean;
     isCacheDropinValid: boolean;
     isDropinOutdated: boolean;
+    pluginVersion: string;
+    cacheErrorsCount: number;
     links: RedisCacheWidget[ 'links' ] & {
         objectCachePro: string;
     };
