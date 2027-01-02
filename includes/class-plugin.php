@@ -103,6 +103,8 @@ class Plugin {
         add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_redis_cache_data' ] );
         add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin_scripts' ] );
         add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_redis_metrics' ] );
+        add_action( 'admin_enqueue_scripts', [ $this, 'enqueue_admin_bar_assets' ] );
+        add_action( 'wp_enqueue_scripts', [ $this, 'enqueue_admin_bar_assets' ] );
 
         add_action( 'admin_bar_menu', [ $this, 'render_admin_bar' ], 998 );
 
@@ -745,6 +747,82 @@ class Plugin {
     }
 
     /**
+     * Enqueues admin bar style and script resources.
+     *
+     * @return void
+     */
+    public function enqueue_admin_bar_assets() {
+        if ( ! is_admin_bar_showing() ) {
+            return;
+        }
+
+        if ( defined( 'WP_REDIS_DISABLE_ADMINBAR' ) && WP_REDIS_DISABLE_ADMINBAR ) {
+            return;
+        }
+
+        if ( ! $this->current_user_can_manage_redis() ) {
+            return;
+        }
+
+        $asset_path = WP_REDIS_PLUGIN_PATH . '/public/dist/admin-bar.asset.php';
+
+        if ( ! file_exists( $asset_path ) ) {
+            return;
+        }
+
+        $assets = include $asset_path;
+
+        if ( ! is_array( $assets ) ) {
+            return;
+        }
+
+        $version = $assets['version'] ?? WP_REDIS_VERSION;
+
+        wp_enqueue_style(
+            'redis-cache-admin-bar',
+            plugins_url( 'public/dist/' . ( is_rtl() ? 'admin-bar-rtl.css' : 'admin-bar.css' ), WP_REDIS_FILE ),
+            [ 'admin-bar' ],
+            $version
+        );
+
+        if ( ! $this->get_redis_status() ) {
+            return;
+        }
+
+        $dependencies = isset( $assets['dependencies'] ) && is_array( $assets['dependencies'] )
+            ? $assets['dependencies']
+            : [];
+
+        wp_enqueue_script(
+            'redis-cache-admin-bar',
+            plugins_url( 'public/dist/admin-bar.js', WP_REDIS_FILE ),
+            $dependencies,
+            $version,
+            true
+        );
+
+        $settings = wp_json_encode(
+            [
+                'ajaxurl' => admin_url( 'admin-ajax.php' ),
+                'nonce' => wp_create_nonce( 'roc_flush_cache' ),
+                'l10n' => [
+                    'flushing' => __( 'Flushing cache...', 'redis-cache' ),
+                    'flushFailed' => __( 'Object cache could not be flushed:', 'redis-cache' ),
+                ],
+            ],
+            JSON_HEX_TAG
+        );
+
+        if ( is_string( $settings ) ) {
+            wp_add_inline_script(
+                'redis-cache-admin-bar',
+                'window.rediscache_admin_bar = ' . $settings . ';',
+                'before'
+            );
+        }
+    }
+
+    /**
      * Registers a new cache collector for the Query Monitor plugin
      *
      * @param array $collectors Array of currently registered collectors.
@@ -1045,10 +1123,6 @@ class Plugin {
 
         $nodeTitle = __( 'Object Cache', 'redis-cache' );
 
-        $style = $this->admin_bar_style();
-        $script = $this->admin_bar_script();
-        $html = "\n{$style}\n{$script}\n";
-
         $redis_status = $this->get_redis_status();
 
         $classes = $redis_status === false ? [ 'redis-cache-error' ] : [];
@@ -1062,7 +1136,6 @@ class Plugin {
                 'id' => 'redis-cache',
                 'title' => $nodeTitle,
                 'meta' => [
-                    'html' => $html,
                     'class' => implode( ' ', $classes ),
                 ],
             ]
@@ -1139,45 +1212,6 @@ class Plugin {
                 ],
             ]
         );
-    }
-
-    /**
-     * Returns the admin-bar <style> tag.
-     *
-     * @return string
-     */
-    protected function admin_bar_style() {
-        $css = file_get_contents( WP_REDIS_PLUGIN_PATH . '/assets/css/admin-bar.css' );
-        $css = preg_replace( '/\s+/', ' ', $css );
-
-        return "<style id=\"redis-cache-admin-bar-style\">{$css}</style>";
-    }
-
-    /**
-     * Returns the admin-bar <script> tag.
-     *
-     * @return string
-     */
-    protected function admin_bar_script() {
-        $settings = wp_json_encode(
-            [
-                'ajaxurl' => admin_url( 'admin-ajax.php' ),
-                'nonce' => wp_create_nonce( 'roc_flush_cache' ),
-                'l10n' => [
-                    'flushing' => __( 'Flushing cache...', 'redis-cache' ),
-                ],
-            ],
-            JSON_HEX_TAG
-        );
-
-        $js = file_get_contents( WP_REDIS_PLUGIN_PATH . '/assets/js/admin-bar.js' );
-        $script = preg_replace( '/\s+/', ' ', "var rediscache_admin_bar = {$settings}; {$js}" );
-
-        if ( function_exists( 'wp_get_inline_script_tag' ) ) {
-            return wp_get_inline_script_tag( $script, [ 'id' => 'redis-cache-admin-bar' ] );
-        }
-
-        return "<script id=\"redis-cache-admin-bar\">{$script}</script>";
     }
 
     /**
