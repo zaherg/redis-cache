@@ -82,7 +82,22 @@ jobs:
         uses: greut/eclint-action@v0
         with:
           eclint_args: |
-            -exclude=dependencies/**/*
+            -exclude={dependencies/**/*,frontend/**/*,webpack.config.js}
+
+  biome:
+    name: Biome
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Biome
+        uses: biomejs/setup-biome@v2
+
+      - name: Run Biome
+        run: biome ci .
 
   plugincheck:
     name: Plugin Check
