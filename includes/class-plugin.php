@@ -9,6 +9,7 @@ namespace Rhubarb\RedisCache;
 
 use WP_Error;
 use Exception;
+use Throwable;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -320,9 +321,9 @@ class Plugin {
 
         $screens = [ $this->screen ];
 
+        // Dashboard screens only need plugin styles when the metrics widget is active.
         if ( Metrics::is_enabled() ) {
-            $screens[] = 'dashboard';
-            $screens[] = 'dashboard-network';
+            $screens = array_merge( $screens, [ 'dashboard', 'dashboard-network' ] );
         }
 
         if ( ! in_array( $screen->id, $screens, true ) ) {
@@ -365,6 +366,8 @@ class Plugin {
             return;
         }
 
+        // Split screen groups so WooCommerce and metrics-disabled Dashboard screens
+        // load only notice dismissal without the React bundle.
         $wc_screens = [
             'edit-shop_order',
             'edit-product',
@@ -670,6 +673,8 @@ class Plugin {
             }
 
             return html_entity_decode( $output, ENT_QUOTES, 'UTF-8' );
+        } catch ( Throwable $exception ) {
+            return __( 'Diagnostics could not be generated.', 'redis-cache' );
         } finally {
             while ( ob_get_level() > $level ) {
                 ob_end_clean();

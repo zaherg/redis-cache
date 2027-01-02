@@ -7,10 +7,9 @@ import { Notification } from '@redis-cache/settings/components/notification';
 import { ObjectCachePro } from '@redis-cache/settings/components/object-cache-pro';
 import { Status } from '@redis-cache/settings/components/status';
 import { Troubleshooting } from '@redis-cache/settings/components/troubleshooting';
-import { useSettings } from '@redis-cache/settings/hooks/use-settings';
+import type { RedisCache } from '@redis-cache/types/rediscache';
 
-export const Dashboard = () => {
-    const { settings } = useSettings();
+export const Dashboard = ( { settings }: { settings: RedisCache } ) => {
     const { isRedisDisabled, isMetricsEnabled } = settings;
     const { connectionError, filesystemError } = settings.connection;
 
@@ -46,22 +45,22 @@ export const Dashboard = () => {
                     <Notification type="error" autoDismiss={ 0 } message={ filesystemError } />
                 ) }
                 <section className="status">
-                    <Status />
+                    <Status settings={ settings } />
                 </section>
                 { isMetricsEnabled && (
                     <section id="metrics" className="metrics">
-                        <Metrics />
+                        <Metrics settings={ settings } />
                     </section>
                 ) }
                 <section className="connections">
-                    <Connections />
+                    <Connections settings={ settings } />
                 </section>
                 <section className="troubleshooting">
-                    <Troubleshooting />
+                    <Troubleshooting settings={ settings } />
                 </section>
             </div>
             <div className="sidebar-column shrink-0">
-                <ObjectCachePro />
+                <ObjectCachePro settings={ settings } />
             </div>
         </div>
     );

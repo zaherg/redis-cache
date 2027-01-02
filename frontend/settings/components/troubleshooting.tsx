@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Card } from '@wordpress/ui';
 
-import { useSettings } from '@redis-cache/settings/hooks/use-settings';
+import type { RedisCache } from '@redis-cache/types/rediscache';
 
 declare global {
     interface Window {
@@ -18,8 +18,7 @@ declare global {
     }
 }
 
-export const Troubleshooting = () => {
-    const { settings } = useSettings();
+export const Troubleshooting = ( { settings }: { settings: RedisCache } ) => {
     const report = settings.diagnosticsReport ?? '';
     const [ copyStatus, setCopyStatus ] = useState< 'success' | 'error' | undefined >();
     const copyButtonRef = useRef< HTMLButtonElement >( null );

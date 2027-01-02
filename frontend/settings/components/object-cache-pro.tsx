@@ -3,7 +3,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import { check, Icon } from '@wordpress/icons';
 import { Card } from '@wordpress/ui';
 
-import { useSettings } from '@redis-cache/settings/hooks/use-settings';
+import type { RedisCache } from '@redis-cache/types/rediscache';
 
 const features = [
     __( 'Rewritten for raw performance', 'redis-cache' ),
@@ -17,8 +17,7 @@ const features = [
     __( 'Optimized for WooCommerce, Jetpack & Yoast SEO', 'redis-cache' ),
 ];
 
-export const ObjectCachePro = () => {
-    const { settings } = useSettings();
+export const ObjectCachePro = ( { settings }: { settings: RedisCache } ) => {
     const {
         phpVersion,
         phpredisVersion,
@@ -37,14 +36,7 @@ export const ObjectCachePro = () => {
                 <Card.Header className="header">
                     <Card.Title>
                         <h2 className="title">
-                            { createInterpolateElement(
-                                sprintf(
-                                    // translators: %s = Object Cache Pro wrapped in formatting tags.
-                                    __( '%s', 'redis-cache' ),
-                                    '<brand>Object Cache Pro</brand>',
-                                ),
-                                { brand: <span className="pro-brand" /> },
-                            ) }
+                            <span className="pro-brand">Object Cache Pro</span>
                             <div className="sub-title">
                                 { __( 'More performance. More reliability.', 'redis-cache' ) }
                             </div>

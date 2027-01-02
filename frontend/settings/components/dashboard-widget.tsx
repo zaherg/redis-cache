@@ -4,14 +4,13 @@ import { Card } from '@wordpress/ui';
 
 import { MetricsChart } from '@redis-cache/settings/components/metrics-chart';
 import { MetricsInactive } from '@redis-cache/settings/components/metrics-images';
-import { useWidgetSettings } from '@redis-cache/settings/hooks/use-settings';
+import type { RedisCacheWidget } from '@redis-cache/types/rediscache';
 import { type MetricName, metricLabels, metricNames } from '@redis-cache/utils/charts';
 
 const { Root, Content } = Card;
 
-export const DashboardWidget = () => {
+export const DashboardWidget = ( { settings }: { settings: RedisCacheWidget } ) => {
     const [ metric, setMetric ] = useState< MetricName >( 'time' );
-    const { settings } = useWidgetSettings();
     const isActive = settings.connection?.status === true;
 
     return (

@@ -1,11 +1,10 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { Card } from '@wordpress/ui';
 
-import { useSettings } from '@redis-cache/settings/hooks/use-settings';
+import type { RedisCache } from '@redis-cache/types/rediscache';
 
-export const Connections = () => {
-    const { settings } = useSettings();
-    const { connection } = settings ?? {};
+export const Connections = ( { settings }: { settings: RedisCache } ) => {
+    const { connection } = settings;
 
     const diagnostics = connection.diagnostics;
     if ( ! connection.status || ! diagnostics ) return;

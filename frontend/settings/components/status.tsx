@@ -3,8 +3,8 @@ import { __, sprintf } from '@wordpress/i18n';
 import { Icon } from '@wordpress/icons';
 import { Card } from '@wordpress/ui';
 
-import { useSettings } from '@redis-cache/settings/hooks/use-settings';
 import { CheckCircle, PowerOff } from '@redis-cache/settings/icons';
+import type { RedisCache } from '@redis-cache/types/rediscache';
 
 const { Root, Content } = Card;
 
@@ -26,8 +26,7 @@ const ActionButton = ( { href, label, isDestructive = false, disabled = false }:
         </Button>
     );
 
-export const Status = () => {
-    const { settings } = useSettings();
+export const Status = ( { settings }: { settings: RedisCache } ) => {
     const { status, getStatus, filesystemAllowed, filesystemWritable } = settings.connection;
     const isActive = status === true;
 
@@ -75,14 +74,13 @@ export const Status = () => {
                         </div>
                     </div>
                 </div>
-                <ActionButtons />
+                <ActionButtons settings={ settings } />
             </Content>
         </Root>
     );
 };
 
-const ActionButtons = () => {
-    const { settings } = useSettings();
+const ActionButtons = ( { settings }: { settings: RedisCache } ) => {
     const { actions } = settings;
 
     if ( ! actions ) return null;

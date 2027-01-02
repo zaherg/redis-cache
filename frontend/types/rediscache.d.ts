@@ -80,11 +80,21 @@ export interface RedisCache extends RedisCacheWidget {
     diagnosticsReport?: string;
 }
 
+export interface RedisCacheAdminBar {
+    ajaxurl: string;
+    nonce: string;
+    l10n: {
+        flushing: string;
+        flushFailed: string;
+    };
+}
+
 declare global {
     interface Window {
         ajaxurl: string;
         rediscache?: RedisCache | RedisCacheWidget;
         rediscache_metrics?: RedisMetric[];
+        rediscache_admin_bar?: RedisCacheAdminBar;
         // biome-ignore lint/style/useNamingConvention: ApexCharts defines this browser global.
         ApexCharts?: typeof import('apexcharts').default;
     }

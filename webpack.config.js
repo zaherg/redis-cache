@@ -19,6 +19,11 @@ const purgeOptions = {
             'dashboard_rediscache',
             'inside',
             'active',
+            'wpadminbar',
+            'mobile',
+            'wp-admin-bar-redis-cache',
+            /^ab-/,
+            /^redis-cache-/,
             /^components-/,
             /^apexcharts-/,
         ],
@@ -76,6 +81,10 @@ export default {
             import: resolve( __dir, 'frontend/notices/main.ts' ),
             runtime: false,
         },
+        'admin-bar': {
+            import: resolve( __dir, 'frontend/admin-bar/main.ts' ),
+            runtime: false,
+        },
         // Standalone engine exposing window.ApexCharts, so WP_REDIS_LOAD_APEXCHARTS can opt out.
         charts: {
             import: resolve( __dir, 'node_modules/apexcharts/dist/apexcharts.esm.js' ),
@@ -108,12 +117,14 @@ export default {
                 ...defaultConfig.optimization.splitChunks.cacheGroups,
                 style: {
                     ...defaultConfig.optimization.splitChunks.cacheGroups.style,
+                    chunks: ( chunk ) => chunk.name !== 'admin-bar',
                     // `./settings` → `settings.css` (PHP enqueues it). The `./` avoids clashing with the JS entry name.
                     name: ( _, chunks ) => `./${ chunks[ 0 ].name }`,
                 },
                 defaultVendors: {
                     test: /[\\/]node_modules[\\/]/,
-                    chunks: ( chunk ) => chunk.name !== 'charts' && chunk.name !== 'notices',
+                    chunks: ( chunk ) =>
+                        chunk.name !== 'charts' && chunk.name !== 'notices' && chunk.name !== 'admin-bar',
                     type: /^javascript/,
                     name: 'vendors',
                     enforce: true,
